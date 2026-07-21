@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>نظام إنشاء الطلبات في Supabase</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@400..700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#080b10;
+    --bg-2:#0d1219;
+    --surface:#0f151d;
+    --surface-2:#151d27;
+    --surface-3:#1c2732;
+    --border:rgba(255,255,255,.08);
+    --border-2:rgba(255,255,255,.14);
+    --text:#e7ecf1;
+    --text-dim:#93a1b0;
+    --text-faint:#5c6b7a;
+    --primary:#39e6a4;
+    --primary-dim:#1f6b4c;
+    --primary-glow:rgba(57,230,164,.35);
+    --amber:#ffb454;
+    --coral:#ff6b6b;
+    --violet:#8b8cf6;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    background:
+      radial-gradient(ellipse 900px 600px at 15% -10%, rgba(57,230,164,.10), transparent 60%),
+      radial-gradient(ellipse 700px 500px at 100% 10%, rgba(139,140,246,.08), transparent 55%),
+      radial-gradient(ellipse 900px 700px at 50% 100%, rgba(57,230,164,.06), transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:'IBM Plex Sans Arabic', sans-serif;
+    line-height:1.7;
+    -webkit-font-smoothing:antialiased;
+  }
+  .font-display{font-family:'Reem Kufi', sans-serif;}
+  .font-mono{font-family:'JetBrains Mono', monospace;}
+
+  .noise{
+    position:fixed; inset:0; pointer-events:none; z-index:1; opacity:.035; mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  .dot-grid{
+    position:absolute; inset:0; z-index:0; opacity:.5;
+    background-image:radial-gradient(circle, rgba(255,255,255,.06) 1px, transparent 1px);
+    background-size:26px 26px;
+    -webkit-mask-image:radial-gradient(ellipse 80% 60% at 50% 0%, black 30%, transparent 75%);
+    mask-image:radial-gradient(ellipse 80% 60% at 50% 0%, black 30%, transparent 75%);
+  }
+
+  ::selection{background:var(--primary-glow); color:#04140d;}
+  ::-webkit-scrollbar{width:10px; height:10px;}
+  ::-webkit-scrollbar-track{background:transparent;}
+  ::-webkit-scrollbar-thumb{background:var(--surface-3); border-radius:8px;}
+  ::-webkit-scrollbar-thumb:hover{background:var(--border-2);}
+
+  .progress-bar{
+    position:fixed; top:0; right:0; left:0; height:3px; z-index:60;
+    background:linear-gradient(90deg, var(--primary), var(--violet));
+    transform-origin:right;
+    transform:scaleX(0);
+    box-shadow:0 0 12px var(--primary-glow);
+  }
+
+  .card{
+    background:linear-gradient(180deg, var(--surface-2), var(--surface));
+    border:1px solid var(--border);
+    border-radius:20px;
+    box-shadow:0 1px 0 rgba(255,255,255,.04) inset, 0 20px 40px -24px rgba(0,0,0,.6);
+    transition:transform .5s cubic-bezier(.16,1,.3,1), border-color .3s ease, box-shadow .5s cubic-bezier(.16,1,.3,1);
+  }
+  .card:hover{
+    transform:translateY(-3px);
+    border-color:var(--border-2);
+    box-shadow:0 1px 0 rgba(255,255,255,.05) inset, 0 30px 60px -28px rgba(0,0,0,.75), 0 0 0 1px rgba(57,230,164,.08);
+  }
+
+  .reveal{opacity:0; transform:translateY(28px); transition:opacity .7s cubic-bezier(.16,1,.3,1), transform .7s cubic-bezier(.16,1,.3,1);}
+  .reveal.in{opacity:1; transform:translateY(0);}
+
+  .node-num{
+    width:52px; height:52px; border-radius:16px;
+    background:linear-gradient(155deg, var(--surface-3), var(--surface-2));
+    border:1px solid var(--border-2);
+    display:flex; align-items:center; justify-content:center;
+    font-family:'JetBrains Mono', monospace; font-weight:700; font-size:1.15rem;
+    color:var(--primary);
+    box-shadow:0 0 0 4px var(--bg), 0 0 24px -6px var(--primary-glow);
+    flex-shrink:0;
+  }
+
+  .rail{
+    position:absolute; top:60px; bottom:-56px; right:25px; width:2px;
+    background:linear-gradient(180deg, var(--primary-dim), var(--border) 85%, transparent);
+  }
+  .step:last-child .rail{display:none;}
+
+  .code-shell{
+    background:#070a0e;
+    border:1px solid var(--border);
+    border-radius:14px;
+    overflow:hidden;
+  }
+  .code-head{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:.6rem .9rem;
+    background:var(--surface-2);
+    border-bottom:1px solid var(--border);
+    direction:ltr;
+  }
+  .traffic{display:flex; gap:6px;}
+  .traffic span{width:10px; height:10px; border-radius:50%; display:block;}
+
+  pre.sql{
+    direction:ltr; text-align:left; margin:0; padding:1.1rem 1.25rem;
+    overflow-x:auto; font-size:.86rem; line-height:1.85;
+  }
+  .tok-kw{color:var(--primary); font-weight:600;}
+  .tok-type{color:var(--violet);}
+  .tok-str{color:var(--amber);}
+  .tok-com{color:var(--text-faint); font-style:italic;}
+  .tok-fn{color:#6ec6ff;}
+
+  .copy-btn{
+    display:flex; align-items:center; gap:.4rem;
+    font-family:'JetBrains Mono', monospace; font-size:.72rem;
+    color:var(--text-dim);
+    background:var(--surface-3);
+    border:1px solid var(--border-2);
+    border-radius:8px; padding:.32rem .65rem;
+    transition:transform .25s cubic-bezier(.34,1.56,.64,1), background .25s ease, color .25s ease, border-color .25s ease;
+  }
+  .copy-btn:hover{color:var(--primary); border-color:var(--primary-dim); background:var(--surface-2);}
+  .copy-btn:active{transform:scale(.94);}
+  .copy-btn:focus-visible{outline:2px solid var(--primary); outline-offset:2px;}
+  .copy-btn.copied{color:var(--primary); border-color:var(--primary);}
+
+  .link-chip{
+    display:inline-flex; align-items:center; gap:.5rem;
+    border:1px solid var(--border-2); border-radius:12px; padding:.6rem 1rem;
+    background:var(--surface-2); color:var(--text);
+    transition:transform .3s cubic-bezier(.34,1.56,.64,1), border-color .3s ease, background .3s ease;
+  }
+  .link-chip:hover{transform:translateY(-2px); border-color:var(--primary-dim); background:var(--surface-3);}
+  .link-chip:active{transform:translateY(0) scale(.97);}
+  .link-chip:focus-visible{outline:2px solid var(--primary); outline-offset:2px;}
+
+  .scope-item{transition:transform .3s cubic-bezier(.16,1,.3,1);}
+  [dir="rtl"] .scope-item:hover{transform:translateX(4px);}
+
+  .badge{
+    font-family:'JetBrains Mono', monospace; font-size:.7rem; letter-spacing:.03em;
+    padding:.25rem .6rem; border-radius:999px; border:1px solid var(--border-2);
+    background:var(--surface-2); color:var(--text-dim);
+  }
+
+  .toast{
+    position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(20px);
+    background:var(--surface-3); border:1px solid var(--primary-dim); color:var(--primary);
+    padding:.7rem 1.3rem; border-radius:12px; font-family:'JetBrains Mono', monospace; font-size:.8rem;
+    opacity:0; pointer-events:none; transition:opacity .35s ease, transform .35s cubic-bezier(.16,1,.3,1);
+    z-index:70; box-shadow:0 20px 40px -12px rgba(0,0,0,.6);
+  }
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+
+  @media (max-width: 640px){
+    .node-num{width:44px; height:44px; font-size:1rem; border-radius:13px;}
+    .step{padding-right:60px !important;}
+    .rail{right:21px;}
+  }
+</style>
+</head>
+<body class="min-h-screen relative">
+
+<div class="noise"></div>
+<div class="progress-bar" id="progressBar"></div>
+
+<header class="relative z-10 border-b" style="border-color:var(--border)">
+  <div class="max-w-4xl mx-auto px-5 sm:px-8 py-4 flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg flex items-center justify-center font-mono text-sm font-bold" style="background:linear-gradient(155deg,var(--primary),#22c98a); color:#03140c;">DB</div>
+      <span class="font-display text-lg tracking-tight">مسارات المطورين</span>
+    </div>
+    <span class="badge">مسار 1 من 1</span>
+  </div>
+</header>
+
+<section class="relative z-10 max-w-4xl mx-auto px-5 sm:px-8 pt-14 pb-10 overflow-hidden">
+  <div class="dot-grid"></div>
+  <div class="relative">
+    <div class="flex items-center gap-2 mb-5 flex-wrap">
+      <span class="badge" style="color:var(--primary); border-color:var(--primary-dim);">Supabase · PostgreSQL</span>
+      <span class="badge">مسار: نظام إنشاء الطلبات</span>
+    </div>
+    <h1 class="font-display text-4xl sm:text-5xl leading-[1.15] tracking-tight mb-5">
+      نظام إنشاء <span style="color:var(--primary)">الطلبات</span><br>باستخدام Supabase
+    </h1>
+    <p class="text-base sm:text-lg max-w-2xl" style="color:var(--text-dim)">
+      دليل عملي خطوة بخطوة لبناء قاعدة بيانات الطلبات الخلفية في Supabase: الجداول، العلاقات، وسياسات الأمان (RLS). كل خطوة مصحوبة بكود SQL جاهز للنسخ والتشغيل المباشر.
+    </p>
+
+    <div class="mt-8 card p-5 sm:p-6 reveal">
+      <p class="font-mono text-xs mb-3 tracking-wide" style="color:var(--primary)">نطاق هذا الدليل</p>
+      <div class="grid sm:grid-cols-2 gap-x-8 gap-y-2 text-sm" style="color:var(--text-dim)">
+        <div class="scope-item flex items-center gap-2">
+          <span style="color:var(--primary)">✓</span> إنشاء جداول الطلبات والمنتجات والملفات الشخصية
+        </div>
+        <div class="scope-item flex items-center gap-2">
+          <span style="color:var(--primary)">✓</span> تفعيل وضبط سياسات RLS
+        </div>
+        <div class="scope-item flex items-center gap-2">
+          <span style="color:var(--coral)">✕</span> لا يشمل نموذج الطلب في المتجر
+        </div>
+        <div class="scope-item flex items-center gap-2">
+          <span style="color:var(--coral)">✕</span> لا يشمل لوحة تحكم المشرفين
+        </div>
+        <div class="scope-item flex items-center gap-2">
+          <span style="color:var(--coral)">✕</span> لا يشمل نشر المشروع (Deployment)
+        </div>
+        <div class="scope-item flex items-center gap-2">
+          <span style="color:var(--coral)">✕</span> لا يشمل أي ترقيات إضافية
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<main class="relative z-10 max-w-4xl mx-auto px-5 sm:px-8 pb-24">
+
+  <div class="step relative pr-[76px] pb-14 reveal">
+    <div class="rail"></div>
+    <div class="node-num absolute top-0 right-0">١</div>
+    <div class="card p-6 sm:p-7">
+      <h2 class="font-display text-xl sm:text-2xl mb-2">إنشاء مشروع جديد في Supabase</h2>
+      <p class="text-sm sm:text-base mb-5" style="color:var(--text-dim)">
+        ابدأ بإنشاء مشروع جديد من لوحة تحكم Supabase — سيمثّل هذا المشروع قاعدة البيانات الخلفية الكاملة لنظام الطلبات.
+      </p>
+      <a href="https://supabase.com" target="_blank" rel="noopener" class="link-chip">
+        <span>افتح Supabase</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M17 7H9M17 7V15"/></svg>
+      </a>
+    </div>
+  </div>
+
+  <div class="step relative pr-[76px] pb-14 reveal">
+    <div class="rail"></div>
+    <div class="node-num absolute top-0 right-0">٢</div>
+    <div class="card p-6 sm:p-7">
+      <h2 class="font-display text-xl sm:text-2xl mb-2">فتح محرر SQL (SQL Editor)</h2>
+      <p class="text-sm sm:text-base" style="color:var(--text-dim)">
+        من القائمة الجانبية داخل مشروع Supabase، انتقل إلى <span class="font-mono text-sm" style="color:var(--text)">SQL Editor</span> — هنا سنقوم بتنفيذ جميع أوامر SQL الخاصة بإنشاء الجداول والسياسات.
+      </p>
+    </div>
+  </div>
+
+  <div class="step relative pr-[76px] pb-14 reveal">
+    <div class="rail"></div>
+    <div class="node-num absolute top-0 right-0">٣</div>
+    <div class="card p-6 sm:p-7">
+      <div class="flex items-center gap-2 mb-2 flex-wrap">
+        <h2 class="font-display text-xl sm:text-2xl">إنشاء جدول الطلبات</h2>
+        <span class="badge font-mono">SQL Code 1</span>
+      </div>
+      <p class="text-sm sm:text-base mb-5" style="color:var(--text-dim)">
+        هذا الكود ينشئ جدول <span class="font-mono text-sm" style="color:var(--text)">orders</span> الذي سيخزّن كل طلبات العملاء: بيانات التواصل، عنوان الشحن، المنتج، والحالة. المعرّف <span class="font-mono text-sm" style="color:var(--text)">id</span> يُولَّد تلقائياً كـ UUID، وحقل <span class="font-mono text-sm" style="color:var(--text)">status</span> يبدأ دائماً بقيمة <span class="font-mono text-sm" style="color:var(--amber)">pending</span>. آخر سطر يفعّل <span class="font-mono text-sm" style="color:var(--text)">Row Level Security</span> — أي لا يمكن لأي أحد الوصول للجدول حتى تُضاف سياسات صريحة له لاحقاً.
+      </p>
+      <div class="code-shell">
+        <div class="code-head">
+          <div class="flex items-center gap-3">
+            <div class="traffic"><span style="background:#ff5f57"></span><span style="background:#febc2e"></span><span style="background:#28c840"></span></div>
+            <span class="font-mono text-xs" style="color:var(--text-faint)">orders.sql</span>
+          </div>
+          <button class="copy-btn" onclick="copyCode('sql1', this)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+            <span>نسخ</span>
+          </button>
+        </div>
+        <pre class="sql font-mono" id="sql1"><code><span class="tok-com">-- Create orders table</span>
+<span class="tok-kw">create table if not exists</span> public.orders (
+  id <span class="tok-type">uuid</span> <span class="tok-kw">primary key default</span> <span class="tok-fn">gen_random_uuid()</span>,
+  customer_name <span class="tok-type">text</span> <span class="tok-kw">not null</span>,
+  phone <span class="tok-type">text</span> <span class="tok-kw">not null</span>,
+  email <span class="tok-type">text</span>,
+  city <span class="tok-type">text</span> <span class="tok-kw">not null</span>,
+  address <span class="tok-type">text</span> <span class="tok-kw">not null</span>,
+  country <span class="tok-type">text</span> <span class="tok-kw">default</span> <span class="tok-str">'United States'</span>,
+  product_name <span class="tok-type">text</span> <span class="tok-kw">not null</span>,
+  product_variant <span class="tok-type">text</span>,
+  quantity <span class="tok-type">int</span> <span class="tok-kw">not null default</span> <span class="tok-str">1</span>,
+  notes <span class="tok-type">text</span>,
+  status <span class="tok-type">text</span> <span class="tok-kw">not null default</span> <span class="tok-str">'pending'</span>, <span class="tok-com">-- pending, confirmed, shipped, cancelled</span>
+  created_at <span class="tok-type">timestamptz</span> <span class="tok-kw">default</span> <span class="tok-fn">now()</span>
+);
+
+<span class="tok-com">-- Enable RLS</span>
+<span class="tok-kw">alter table</span> public.orders <span class="tok-kw">enable row level security</span>;</code></pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="step relative pr-[76px] pb-14 reveal">
+    <div class="rail"></div>
+    <div class="node-num absolute top-0 right-0">٤</div>
+    <div class="card p-6 sm:p-7">
+      <div class="flex items-center gap-2 mb-2 flex-wrap">
+        <h2 class="font-display text-xl sm:text-2xl">إنشاء جدول المنتجات</h2>
+        <span class="badge font-mono">SQL Code 8</span>
+      </div>
+      <p class="text-sm sm:text-base mb-5" style="color:var(--text-dim)">
+        جدول <span class="font-mono text-sm" style="color:var(--text)">products</span> يخزّن كتالوج المنتجات: الاسم، الوصف، السعر الأصلي، سعر الخصم، الكمية المتوفرة، ورابط الصورة. المعرّف <span class="font-mono text-sm" style="color:var(--text)">id</span> هنا عبارة عن رقم متسلسل تلقائي (<span class="font-mono text-sm" style="color:var(--text)">bigint generated always as identity</span>) بدلاً من UUID، وهو خيار مناسب لجدول منتجات صغير يُدار يدوياً من لوحة التحكم.
+      </p>
+      <div class="code-shell">
+        <div class="code-head">
+          <div class="flex items-center gap-3">
+            <div class="traffic"><span style="background:#ff5f57"></span><span style="background:#febc2e"></span><span style="background:#28c840"></span></div>
+            <span class="font-mono text-xs" style="color:var(--text-faint)">products.sql</span>
+          </div>
+          <button class="copy-btn" onclick="copyCode('sql8', this)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+            <span>نسخ</span>
+          </button>
+        </div>
+        <pre class="sql font-mono" id="sql8"><code><span class="tok-kw">create table</span> products (
+    id <span class="tok-type">bigint</span> <span class="tok-kw">generated always as identity primary key</span>,
+    name <span class="tok-type">text</span>,
+    description <span class="tok-type">text</span>,
+    price <span class="tok-type">decimal</span>,
+    discount_price <span class="tok-type">decimal</span>,
+    quantity <span class="tok-type">integer</span>,
+    image <span class="tok-type">text</span>
+);</code></pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="step relative pr-[76px] pb-14 reveal">
+    <div class="rail"></div>
+    <div class="node-num absolute top-0 right-0">٥</div>
+    <div class="card p-6 sm:p-7">
+      <div class="flex items-center gap-2 mb-2 flex-wrap">
+        <h2 class="font-display text-xl sm:text-2xl">إنشاء جدول الملفات الشخصية</h2>
+        <span class="badge font-mono">SQL Code 2</span>
+      </div>
+      <p class="text-sm sm:text-base mb-5" style="color:var(--text-dim)">
+        جدول <span class="font-mono text-sm" style="color:var(--text)">profiles</span> يربط كل مستخدم مسجَّل في نظام المصادقة <span class="font-mono text-sm" style="color:var(--text)">auth.users</span> بدور (role) — إما <span class="font-mono text-sm" style="color:var(--amber)">user</span> أو <span class="font-mono text-sm" style="color:var(--amber)">admin</span>. هذا هو أساس التمييز بين الزوار والمشرفين عند تطبيق سياسات الأمان. خاصية <span class="font-mono text-sm" style="color:var(--text)">on delete cascade</span> تحذف الملف الشخصي تلقائياً إذا حُذف المستخدم.
+      </p>
+      <div class="code-shell">
+        <div class="code-head">
+          <div class="flex items-center gap-3">
+            <div class="traffic"><span style="background:#ff5f57"></span><span style="background:#febc2e"></span><span style="background:#28c840"></span></div>
+            <span class="font-mono text-xs" style="color:var(--text-faint)">profiles.sql</span>
+          </div>
+          <button class="copy-btn" onclick="copyCode('sql2', this)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+            <span>نسخ</span>
+          </button>
+        </div>
+        <pre class="sql font-mono" id="sql2"><code><span class="tok-com">-- Create profiles table</span>
+<span class="tok-kw">create table if not exists</span> public.profiles (
+  user_id <span class="tok-type">uuid</span> <span class="tok-kw">primary key references</span> auth.users(id) <span class="tok-kw">on delete cascade</span>,
+  role <span class="tok-type">text</span> <span class="tok-kw">not null default</span> <span class="tok-str">'user'</span>
+);
+
+<span class="tok-com">-- Enable RLS</span>
+<span class="tok-kw">alter table</span> public.profiles <span class="tok-kw">enable row level security</span>;</code></pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="step relative pr-[76px] pb-14 reveal">
+    <div class="rail"></div>
+    <div class="node-num absolute top-0 right-0">٦</div>
+    <div class="card p-6 sm:p-7">
+      <h2 class="font-display text-xl sm:text-2xl mb-2">إنشاء مستخدم أدمن</h2>
+      <p class="text-sm sm:text-base" style="color:var(--text-dim)">
+        من القائمة الجانبية اذهب إلى <span class="font-mono text-sm" style="color:var(--text)">Authentication → Users</span> وأنشئ مستخداً جديداً بالبريد الإلكتروني وكلمة المرور اللذين ستستخدمهما لاحقاً لتسجيل الدخول كمشرف. بعد الإنشاء، انسخ قيمة <span class="font-mono text-sm" style="color:var(--text)">UID</span> الخاصة به — ستحتاجها في الخطوة التالية.
+      </p>
+    </div>
+  </div>
+
+  <div class="step relative pr-[76px] pb-14 reveal">
+    <div class="rail"></div>
+    <div class="node-num absolute top-0 right-0">٧</div>
+    <div class="card p-6 sm:p-7">
+      <div class="flex items-center gap-2 mb-2 flex-wrap">
+        <h2 class="font-display text-xl sm:text-2xl">تعيين دور الأدمن</h2>
+        <span class="badge font-mono">SQL Code 3</span>
+      </div>
+      <p class="text-sm sm:text-base mb-3" style="color:var(--text-dim)">
+        هذا الكود يضيف صفاً في جدول <span class="font-mono text-sm" style="color:var(--text)">profiles</span> يربط المستخدم الذي أنشأته بدور <span class="font-mono text-sm" style="color:var(--amber)">admin</span>.
+      </p>
+      <div class="flex items-start gap-2 mb-5 p-3 rounded-xl text-sm" style="background:rgba(255,180,84,.08); border:1px solid rgba(255,180,84,.25); color:var(--amber)">
+        <span>⚠</span>
+        <span>استبدل <span class="font-mono">PUT_USER_ID_HERE</span> بمعرّف المستخدم (UID) الذي نسخته من الخطوة السابقة قبل تشغيل الكود.</span>
+      </div>
+      <div class="code-shell">
+        <div class="code-head">
+          <div class="flex items-center gap-3">
+            <div class="traffic"><span style="background:#ff5f57"></span><span style="background:#febc2e"></span><span style="background:#28c840"></span></div>
+            <span class="font-mono text-xs" style="color:var(--text-faint)">assign-admin.sql</span>
+          </div>
+          <button class="copy-btn" onclick="copyCode('sql3', this)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+            <span>نسخ</span>
+          </button>
+        </div>
+        <pre class="sql font-mono" id="sql3"><code><span class="tok-kw">insert into</span> public.profiles (user_id, role)
+<span class="tok-kw">values</span> (<span class="tok-str">'PUT_USER_ID_HERE'</span>, <span class="tok-str">'admin'</span>);</code></pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="step relative pr-[76px] pb-14 reveal">
+    <div class="rail"></div>
+    <div class="node-num absolute top-0 right-0">٨</div>
+    <div class="card p-6 sm:p-7">
+      <div class="flex items-center gap-2 mb-2 flex-wrap">
+        <h2 class="font-display text-xl sm:text-2xl">سياسات الأمان (Row Level Security)</h2>
+      </div>
+      <p class="text-sm sm:text-base mb-6" style="color:var(--text-dim)">
+        بعد تفعيل RLS في الخطوتين ٣ و٥، لا يستطيع أي طرف الوصول إلى الجداول افتراضياً. الأكواد الأربعة التالية تضيف الصلاحيات الدقيقة اللازمة: السماح للعملاء بإنشاء طلب جديد فقط، والسماح للمشرفين بعرض وتحديث كل الطلبات، وحصر كل مستخدم بقراءة ملفه الشخصي فقط.
+      </p>
+
+      <div class="space-y-6">
+        <div>
+          <div class="flex items-center gap-2 mb-2 flex-wrap">
+            <h3 class="font-semibold text-base">سياسة قراءة الملف الشخصي</h3>
+            <span class="badge font-mono text-[.65rem]">SQL Code 4</span>
+          </div>
+          <p class="text-sm mb-3" style="color:var(--text-dim)">تسمح لكل مستخدم مسجَّل بقراءة ملفه الشخصي الخاص فقط، عبر مطابقة <span class="font-mono" style="color:var(--text)">auth.uid()</span> مع <span class="font-mono" style="color:var(--text)">user_id</span>.</p>
+          <div class="code-shell">
+            <div class="code-head">
+              <span class="font-mono text-xs" style="color:var(--text-faint)">policy-profiles-read.sql</span>
+              <button class="copy-btn" onclick="copyCode('sql4', this)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                <span>نسخ</span>
+              </button>
+            </div>
+            <pre class="sql font-mono" id="sql4"><code><span class="tok-com">-- Profiles are readable by owner</span>
+<span class="tok-kw">create policy</span> <span class="tok-str">"Profiles are readable by owner"</span>
+<span class="tok-kw">on</span> public.profiles
+<span class="tok-kw">for select</span>
+<span class="tok-kw">to</span> authenticated
+<span class="tok-kw">using</span> (<span class="tok-fn">auth.uid()</span> = user_id);</code></pre>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center gap-2 mb-2 flex-wrap">
+            <h3 class="font-semibold text-base">سياسة إنشاء الطلبات للزوار</h3>
+            <span class="badge font-mono text-[.65rem]">SQL Code 5</span>
+          </div>
+          <p class="text-sm mb-3" style="color:var(--text-dim)">تسمح لأي زائر غير مسجَّل (<span class="font-mono" style="color:var(--text)">anon</span>) بإنشاء طلب جديد، بشرط أن تكون حالته <span class="font-mono" style="color:var(--amber)">pending</span> فقط — لمنع إدخال حالات مزيفة كـ "مؤكَّد" مباشرة.</p>
+          <div class="code-shell">
+            <div class="code-head">
+              <span class="font-mono text-xs" style="color:var(--text-faint)">policy-orders-insert.sql</span>
+              <button class="copy-btn" onclick="copyCode('sql5', this)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                <span>نسخ</span>
+              </button>
+            </div>
+            <pre class="sql font-mono" id="sql5"><code><span class="tok-com">-- Public can create orders</span>
+<span class="tok-kw">create policy</span> <span class="tok-str">"Public can create orders"</span>
+<span class="tok-kw">on</span> public.orders
+<span class="tok-kw">for insert</span>
+<span class="tok-kw">to</span> anon
+<span class="tok-kw">with check</span> (
+  status = <span class="tok-str">'pending'</span>
+);</code></pre>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center gap-2 mb-2 flex-wrap">
+            <h3 class="font-semibold text-base">سياسة عرض الطلبات للمشرفين</h3>
+            <span class="badge font-mono text-[.65rem]">SQL Code 6</span>
+          </div>
+          <p class="text-sm mb-3" style="color:var(--text-dim)">تسمح لأي مستخدم مسجَّل يملك <span class="font-mono" style="color:var(--text)">role = 'admin'</span> في جدول <span class="font-mono" style="color:var(--text)">profiles</span> بعرض جميع الطلبات — وليس طلباته فقط.</p>
+          <div class="code-shell">
+            <div class="code-head">
+              <span class="font-mono text-xs" style="color:var(--text-faint)">policy-orders-select.sql</span>
+              <button class="copy-btn" onclick="copyCode('sql6', this)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                <span>نسخ</span>
+              </button>
+            </div>
+            <pre class="sql font-mono" id="sql6"><code><span class="tok-com">-- Admins can view all orders</span>
+<span class="tok-kw">create policy</span> <span class="tok-str">"Admins can view all orders"</span>
+<span class="tok-kw">on</span> public.orders
+<span class="tok-kw">for select</span>
+<span class="tok-kw">to</span> authenticated
+<span class="tok-kw">using</span> (
+  <span class="tok-kw">exists</span> (
+    <span class="tok-kw">select</span> <span class="tok-str">1</span>
+    <span class="tok-kw">from</span> public.profiles
+    <span class="tok-kw">where</span> profiles.user_id = <span class="tok-fn">auth.uid()</span>
+      <span class="tok-kw">and</span> profiles.role = <span class="tok-str">'admin'</span>
+  )
+);</code></pre>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center gap-2 mb-2 flex-wrap">
+            <h3 class="font-semibold text-base">سياسة تحديث الطلبات للمشرفين</h3>
+            <span class="badge font-mono text-[.65rem]">SQL Code 7</span>
+          </div>
+          <p class="text-sm mb-3" style="color:var(--text-dim)">تسمح للمشرفين فقط بتحديث أي طلب — مثل تغيير الحالة من <span class="font-mono" style="color:var(--amber)">pending</span> إلى <span class="font-mono" style="color:var(--amber)">confirmed</span> أو <span class="font-mono" style="color:var(--amber)">shipped</span>. شرط <span class="font-mono" style="color:var(--text)">with check</span> يمنع أي مستخدم غير مشرف من تمرير التحديث حتى لو حاول تجاوز الفحص الأول.</p>
+          <div class="code-shell">
+            <div class="code-head">
+              <span class="font-mono text-xs" style="color:var(--text-faint)">policy-orders-update.sql</span>
+              <button class="copy-btn" onclick="copyCode('sql7', this)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                <span>نسخ</span>
+              </button>
+            </div>
+            <pre class="sql font-mono" id="sql7"><code><span class="tok-com">-- Admins can update all orders</span>
+<span class="tok-kw">create policy</span> <span class="tok-str">"Admins can update all orders"</span>
+<span class="tok-kw">on</span> public.orders
+<span class="tok-kw">for update</span>
+<span class="tok-kw">to</span> authenticated
+<span class="tok-kw">using</span> (
+  <span class="tok-kw">exists</span> (
+    <span class="tok-kw">select</span> <span class="tok-str">1</span>
+    <span class="tok-kw">from</span> public.profiles
+    <span class="tok-kw">where</span> profiles.user_id = <span class="tok-fn">auth.uid()</span>
+      <span class="tok-kw">and</span> profiles.role = <span class="tok-str">'admin'</span>
+  )
+)
+<span class="tok-kw">with check</span> (
+  <span class="tok-kw">exists</span> (
+    <span class="tok-kw">select</span> <span class="tok-str">1</span>
+    <span class="tok-kw">from</span> public.profiles
+    <span class="tok-kw">where</span> profiles.user_id = <span class="tok-fn">auth.uid()</span>
+      <span class="tok-kw">and</span> profiles.role = <span class="tok-str">'admin'</span>
+  )
+);</code></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step relative pr-[76px] reveal">
+    <div class="node-num absolute top-0 right-0">٩</div>
+    <div class="card p-6 sm:p-7">
+      <h2 class="font-display text-xl sm:text-2xl mb-2">نسخ رابط المشروع والمفتاح العام</h2>
+      <p class="text-sm sm:text-base" style="color:var(--text-dim)">
+        من <span class="font-mono text-sm" style="color:var(--text)">Project Settings → API</span> انسخ قيمتي <span class="font-mono text-sm" style="color:var(--text)">Project URL</span> و<span class="font-mono text-sm" style="color:var(--text)">Publishable (anon) Key</span>. ستحتاج هاتين القيمتين لاحقاً عند ربط الواجهة الأمامية (نموذج الطلب ولوحة التحكم) بقاعدة البيانات هذه — وهو خارج نطاق هذا الدليل.
+      </p>
+    </div>
+  </div>
+
+</main>
+
+<footer class="relative z-10 border-t" style="border-color:var(--border)">
+  <div class="max-w-4xl mx-auto px-5 sm:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-sm" style="color:var(--text-faint)">
+    <span>هذا الدليل يغطّي حصراً بناء نظام الطلبات في Supabase — تسع خطوات، ثمانية أكواد SQL.</span>
+    <span class="font-mono">Orders System · Supabase</span>
+  </div>
+</footer>
+
+<div class="toast" id="toast">تم نسخ الكود ✓</div>
+
+<script>
+  const bar = document.getElementById('progressBar');
+  function onScroll(){
+    const h = document.documentElement;
+    const scrolled = h.scrollTop / (h.scrollHeight - h.clientHeight);
+    bar.style.transform = `scaleX(${Math.min(Math.max(scrolled,0),1)})`;
+  }
+  document.addEventListener('scroll', onScroll, {passive:true});
+
+  const io = new IntersectionObserver((entries)=>{
+    entries.forEach(e=>{ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } });
+  }, {threshold:0, rootMargin:'0px 0px -8% 0px'});
+  document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+
+  // Safety net: catches elements skipped by IntersectionObserver on fast/jump scrolls
+  function sweepReveal(){
+    document.querySelectorAll('.reveal:not(.in)').forEach(el=>{
+      const r = el.getBoundingClientRect();
+      if(r.top < window.innerHeight && r.bottom > 0){ el.classList.add('in'); io.unobserve(el); }
+    });
+  }
+  document.addEventListener('scroll', sweepReveal, {passive:true});
+  window.addEventListener('resize', sweepReveal);
+  sweepReveal();
+
+  function copyCode(id, btn){
+    const el = document.getElementById(id);
+    const text = el.innerText;
+    navigator.clipboard.writeText(text).then(()=>{
+      const label = btn.querySelector('span:last-child');
+      const original = label.textContent;
+      label.textContent = 'تم!';
+      btn.classList.add('copied');
+      showToast();
+      setTimeout(()=>{ label.textContent = original; btn.classList.remove('copied'); }, 1600);
+    });
+  }
+  function showToast(){
+    const t = document.getElementById('toast');
+    t.classList.add('show');
+    clearTimeout(window.__toastTimer);
+    window.__toastTimer = setTimeout(()=>t.classList.remove('show'), 1800);
+  }
+</script>
+
+</body>
+</html>
